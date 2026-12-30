@@ -1,40 +1,49 @@
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404
 from rest_framework import generics
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
-from .models import *
-from .serializers import *
+from .models import PayedModel, Tenant
+from .serializers import ContractSerializer, PayedSerializer, TenantSerializer
+from .access import contracts_for, is_write
+
+from django.db import transaction
+from property.models import ApartmentModel
 
 #Contract
 class ContractListCreate(generics.ListCreateAPIView):
     serializer_class = ContractSerializer
-    permission_classes = [IsAuthenticated] #[AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        apartment_id = self.kwargs.get('apartment_id')
-        return ContractModel.objects.filter(apartment__id=apartment_id)
+        return contracts_for(self.request.user).filter(
+            apartment_id=self.kwargs['apartment_id'])
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        apartment = get_object_or_404(
+            ApartmentModel,
+            pk=self.kwargs['apartment_id'],
+            property__landlord=self.request.user,
+        )
+        contract = serializer.save(apartment=apartment)
+        contract.landlord.set(apartment.property.landlord.all())
 
 class ContractRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
-    queryset = ContractModel.objects.all()
     serializer_class = ContractSerializer
     permission_classes = [IsAuthenticated]
-    lookup_field = "pk"
+
+    def get_queryset(self):
+        return contracts_for(self.request.user, write=is_write(self.request))
 
 class ContractBalanceRetrieve(generics.RetrieveAPIView):
-    queryset = ContractModel.objects.all()
-    serializer_class = ContractSerializer  # Or a dedicated BalanceSerializer
+    serializer_class = ContractSerializer
     permission_classes = [IsAuthenticated]
-    lookup_field = "pk"
 
-    #def get_queryset(self):
-    #    contract_id = self.kwargs.get('pk')
-    #    return ContractModel.objects.get(pk=contract_id)
+    def get_queryset(self):
+        return contracts_for(self.request.user)
 
     def retrieve(self, request, *args, **kwargs):
-        instance = self.get_object()  
-        return Response({
-            'balance': instance.current_balance()
-        })
+        return Response({'balance': self.get_object().current_balance()})
 
 #Payed
 class PayedRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):

@@ -1,60 +1,63 @@
-from django.shortcuts import render
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view
 from rest_framework import generics
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
-from .models import *
-from .serializers import *
+from .models import ApartmentModel, PropertyModel, RoomModel
+from .serializers import ApartmentSerializer, PropertySerializer, RoomSerializer
 
 #Property
-class PropertyListCreate(generics.ListCreateAPIView):
-    queryset = PropertyModel.objects.all()
-    serializer_class = PropertySerializer
-    permission_classes = [IsAuthenticated] #[AllowAny]
-    
-    #def get_queryset(self):
-    #    user = self.request.user
-    #    return Property.objects.filter(landlord=user)
-    
-    #def perform_create(self, serializer):
-    #    if serializer.is_valid():
-    #        serializer.save(landlord=self.request.user)
-    #    else:
-    #        print(serializer.errors)
-
-class PropertyRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
-    queryset = PropertyModel.objects.all()
-    serializer_class = PropertySerializer
+class OwnedPropertiesMixin:
     permission_classes = [IsAuthenticated]
-    lookup_field = "pk"
 
-    #def get_queryset(self):
-    #    user = self.request.user
-    #    return Property.objects.filter(landlord=user)
+    def get_queryset(self):
+        return PropertyModel.objects.filter(landlord=self.request.user)
+
+#Property
+class PropertyListCreate(OwnedPropertiesMixin, generics.ListCreateAPIView):
+    serializer_class = PropertySerializer
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        serializer.save().landlord.add(self.request.user)
+
+class PropertyRetrieveUpdateDestroy(OwnedPropertiesMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = PropertySerializer
 
 #Apartment
 class ApartmentListCreate(generics.ListCreateAPIView):
     serializer_class = ApartmentSerializer
     permission_classes = [IsAuthenticated]
 
-    def get_queryset(self):
-        property_id = self.kwargs.get('property_id')
-        return ApartmentModel.objects.filter(property__id=property_id)
+    def get_property(self):
+        return get_object_or_404(
+            PropertyModel, pk=self.kwargs['property_id'], landlord=self.request.user)
 
-class ApartmentRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
-    queryset = ApartmentModel.objects.all()
-    serializer_class = ApartmentSerializer
+    def get_queryset(self):
+        return ApartmentModel.objects.filter(property=self.get_property())
+
+    def perform_create(self, serializer):
+        serializer.save(property=self.get_property())
+
+class OwnedApartmentsMixin:
     permission_classes = [IsAuthenticated]
-    lookup_field = "pk"
+
+    def get_queryset(self):
+        return ApartmentModel.objects.filter(property__landlord=self.request.user)
+
+class ApartmentRetrieveUpdateDestroy(OwnedApartmentsMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ApartmentSerializer
 
 #Room
-class RoomListCreate(generics.ListCreateAPIView):
-    queryset = RoomModel.objects.all()
-    serializer_class = RoomSerializer
+class OwnedRoomsMixin:
     permission_classes = [IsAuthenticated]
 
-class RoomRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
-    queryset = RoomModel.objects.all()
+    def get_queryset(self):
+        return RoomModel.objects.filter(apartment__property__landlord=self.request.user)
+
+class RoomListCreate(OwnedRoomsMixin, generics.ListCreateAPIView):
     serializer_class = RoomSerializer
-    permission_classes = [IsAuthenticated] 
-    lookup_field = "pk"
+
+class RoomRetrieveUpdateDestroy(OwnedRoomsMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = RoomSerializer

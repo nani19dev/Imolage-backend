@@ -15,7 +15,8 @@ class ApartmentSerializer(serializers.ModelSerializer):
         model = ApartmentModel
         fields = '__all__'
         extra_kwargs = {
-            'id': {'read_only': True}
+            'id': {'read_only': True},
+            'property': {'read_only': True}
         }
 
 class RoomSerializer(serializers.ModelSerializer):
@@ -25,3 +26,9 @@ class RoomSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'id': {'read_only': True}
         }
+
+    def validate_apartment(self, apartment):
+        user = self.context['request'].user
+        if not apartment.property.landlord.filter(pk=user.pk).exists():
+            raise serializers.ValidationError('Apartment not found.')
+        return apartment

@@ -122,7 +122,7 @@ WSGI_APPLICATION = 'backend.wsgi.application'
 
 DATABASES = {
     'default': {
-        'ENGINE':os.environ.get('DB_ENGINE'),
+        'ENGINE': os.environ.get('DB_ENGINE'),
         'HOST': os.environ.get('DB_HOST'), 
         'NAME': os.environ.get('DB_NAME'),
         'USER': os.environ.get('DB_USER'),
