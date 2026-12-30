@@ -4,10 +4,22 @@ services:
     image: ghcr.io/nani19dev/imolage-backend:latest
     pull_policy: always
     restart: always
+    env_file:
+      - .env
+    environment:
+      DJANGO_DEBUG: "False"
+      DJANGO_CORS_ALLOW_ALL_ORIGINS: "False"
     networks:
       - dokploy-network
     ports:
-      - "8000:8000"
+      - "8000"
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/core/health/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
 networks:
   dokploy-network:
